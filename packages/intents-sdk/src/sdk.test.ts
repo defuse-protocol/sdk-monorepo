@@ -31,8 +31,16 @@ const intentSigner = createIntentSignerViem({
 
 const EVM_TEST_ADDRESS = "0x0000000000000000000000000000000000000001";
 
-describe.concurrent("poa_bridge", () => {
+describe.sequential("poa_bridge", () => {
+	beforeEach(() => {
+		vi.resetModules();
+	});
+
 	it("estimateWithdrawalFee(): returns fee", async () => {
+		using _poaBridge = await useMockedPoaBridge();
+
+		// Need to dynamically import because of runtime mocking above
+		const { IntentsSDK } = await import("./sdk");
 		const sdk = new IntentsSDK({ referral: "", intentSigner });
 
 		const fee = sdk.estimateWithdrawalFee({
@@ -49,13 +57,18 @@ describe.concurrent("poa_bridge", () => {
 			quote: null,
 			underlyingFees: {
 				[RouteEnum.PoaBridge]: {
-					relayerFee: expect.any(BigInt),
+					relayerFee: 1500n,
 				},
 			},
 		});
 	});
 
 	it("estimateWithdrawalFee(): rejects when fee is higher than amount", async () => {
+		using _poaBridge = await useMockedPoaBridge();
+
+		// Need to dynamically import because of runtime mocking above
+		const { IntentsSDK } = await import("./sdk");
+		const { FeeExceedsAmountError } = await import("./classes/errors");
 		const sdk = new IntentsSDK({ referral: "", intentSigner });
 
 		const fee = sdk.estimateWithdrawalFee({
@@ -71,6 +84,10 @@ describe.concurrent("poa_bridge", () => {
 	});
 
 	it("estimateWithdrawalFee(): allows to pass 0n amount when feeInclusive is false", async () => {
+		using _poaBridge = await useMockedPoaBridge();
+
+		// Need to dynamically import because of runtime mocking above
+		const { IntentsSDK } = await import("./sdk");
 		const sdk = new IntentsSDK({ referral: "", intentSigner });
 
 		const fee = sdk.estimateWithdrawalFee({
@@ -87,13 +104,17 @@ describe.concurrent("poa_bridge", () => {
 			quote: null,
 			underlyingFees: {
 				[RouteEnum.PoaBridge]: {
-					relayerFee: expect.any(BigInt),
+					relayerFee: 1500n,
 				},
 			},
 		});
 	});
 
 	it("createWithdrawalIntents(): returns intents array", async () => {
+		using _poaBridge = await useMockedPoaBridge();
+
+		// Need to dynamically import because of runtime mocking above
+		const { IntentsSDK } = await import("./sdk");
 		const sdk = new IntentsSDK({ referral: "", intentSigner });
 
 		const intents = sdk.createWithdrawalIntents({
@@ -156,6 +177,11 @@ describe.concurrent("poa_bridge", () => {
 	});
 
 	it("createWithdrawalIntents(): rejects when not meet min_withdrawal_amount", async () => {
+		using _poaBridge = await useMockedPoaBridge();
+
+		// Need to dynamically import because of runtime mocking above
+		const { IntentsSDK } = await import("./sdk");
+		const { MinWithdrawalAmountError } = await import("./classes/errors");
 		const sdk = new IntentsSDK({ referral: "", intentSigner });
 
 		const intents = sdk.createWithdrawalIntents({
@@ -2326,6 +2352,76 @@ async function useMockedSolverRelay() {
 
 	return {
 		getQuote: vi.mocked(solverRelay.getQuote),
+		[Symbol.dispose]() {
+			vi.doUnmock("@defuse-protocol/internal-utils");
+		},
+	};
+}
+
+/**
+ * Use it for easy mocking of `poaBridge.httpClient` with BTC token defaults
+ */
+async function useMockedPoaBridge() {
+	// Mock at runtime
+	vi.doMock("@defuse-protocol/internal-utils", async (importOriginal) => {
+		const actual =
+			await importOriginal<typeof import("@defuse-protocol/internal-utils")>();
+		return {
+			...actual,
+			poaBridge: {
+				...actual.poaBridge,
+				httpClient: {
+					...actual.poaBridge.httpClient,
+					getSupportedTokens: vi.fn(),
+					getWithdrawalEstimate: vi.fn(),
+				},
+			},
+		};
+	});
+
+	// Import the mocked module
+	const { poaBridge } = await import("@defuse-protocol/internal-utils");
+	const getSupportedTokens = vi.mocked(poaBridge.httpClient.getSupportedTokens);
+	const getWithdrawalEstimate = vi.mocked(
+		poaBridge.httpClient.getWithdrawalEstimate,
+	);
+
+	getSupportedTokens.mockResolvedValue({
+		tokens: [
+			{
+				defuse_asset_identifier: "btc:mainnet:native",
+				decimals: 8,
+				asset_name: "BTC",
+				near_token_id: "btc.omft.near",
+				min_deposit_amount: "30000",
+				min_withdrawal_amount: "1000",
+				withdrawal_fee: "1500",
+				standard: "nep141",
+				intents_token_id: "nep141:btc.omft.near",
+				origin_chain_address: "native",
+			},
+		],
+	});
+	getWithdrawalEstimate.mockResolvedValue({
+		token: {
+			defuseAssetId: "nep141:btc.omft.near",
+			type: "native",
+			symbol: "BTC",
+			name: "Bitcoin",
+			decimals: 8,
+			icon: "",
+			chainName: "bitcoin",
+			bridge: "poa",
+		},
+		tokenAddress: "native",
+		userAddress: "bc1qsfq3eat543rzzwargvnjeqjzgl4tatse3mr3lu",
+		withdrawalFee: "1500",
+		withdrawalFeeDecimals: 8,
+	});
+
+	return {
+		getSupportedTokens,
+		getWithdrawalEstimate,
 		[Symbol.dispose]() {
 			vi.doUnmock("@defuse-protocol/internal-utils");
 		},
