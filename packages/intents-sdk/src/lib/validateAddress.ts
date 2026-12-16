@@ -349,7 +349,8 @@ function validateXrpAddress(address: string) {
  * Supports:
  * - Transparent addresses (t1, t3)
  * - TEX addresses (tex1)
- * - Unified Orchard / Unified Addresses (UA)
+ * - Unified Addresses (UA): Revision 0 (u1) and NU8 Revision 2 (zu1, tu1),
+ *   including the post-quantum P2SH receiver (ZIP 273)
  */
 function validateZcashAddress(address: string) {
 	// Transparent address validation
@@ -371,8 +372,12 @@ function validateZcashAddress(address: string) {
 		}
 	}
 
-	// Unified address validation
-	if (address.startsWith("u1")) {
+	// Unified address validation (ZIP 316 Revision 0 "u", Revision 2 "zu" / "tu")
+	if (
+		address.startsWith("u1") ||
+		address.startsWith("zu1") ||
+		address.startsWith("tu1")
+	) {
 		return validateZcashUnifiedAddress(address);
 	}
 
