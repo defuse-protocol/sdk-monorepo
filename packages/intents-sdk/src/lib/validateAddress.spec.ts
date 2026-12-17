@@ -732,6 +732,126 @@ describe("validateZcashAddress", () => {
 			validateAddress("u1r2VHBwC5eAnZB22YNFSJg8iFtWgoAEKW000", Chains.Zcash),
 		).toBe(false);
 	});
+
+	describe("NU8 Revision 2 UAs (ZIP 316 zu/tu, ZIP 273 PQ receiver)", () => {
+		// Synthetic UAs generated via ZIP 316 F4Jumble with deterministic receiver
+		// bytes. The generator reproduces the Revision 0 vectors above byte-for-byte,
+		// and every expectation below matches `zcash_address` 0.15.0-pre.1, which the
+		// Zcash bridge contract parses with (Near-One/btc-bridge#119).
+		const zuOrchard =
+			"zu143q36sfejqytaeaewphc5x0vdtwtajtawzxdmfzpmcl3pcd9zmzs7ud4yd7vlgl2mkn5csurj2ylyf8xutdyy76kvmj5fecz3uuh3vu6";
+		const zuSaplingOrchard =
+			"zu1hkdrsgpn4f4yxj3q8907atl4hn2gjt9l5xp70cyvxdhyqp7e7enkpr3u0r4jsy5e0kyy3vydh473an7k4725tyt5pwhk3jpla8p9m70ydnzkuhrzsjf3la0ga8fh6yjg67s950t7wk5kyufhvh3st9va2lleltfu6qt7djcy5uyssqcy";
+		const zuSaplingOnly =
+			"zu18tefs7jjs40lcddl80jat4zpw8dqv26y957lnt9zch8k94key5tjp0ulma977xfuyrw87r2tjj858hwnyjfn8flcs53c2ndcvqmhqrxq";
+		const zuP2pkhOrchard =
+			"zu1vyqquduu4xdqcptenz2u0c74mpqjgvyqpun9q8aqmhpat8zmpg63ppepn4ayxr8h7r0t3yupult2zwtczzncmxg8plua2znuv6pvzw86xats558v05ql6ar8uhwtwh2t5vnfcttxfwp";
+		const zuOrchardPq =
+			"zu1yhd4sn68ff8644ez4c2wvut3h7xum3gu3dk8snd0uzctzyqhlwfzt0tltncrrhfv6re675rnyl2lk8dc0kylqa5s9s0aaeqtrme69mkx3ztajha4npcr2ezjcq02clnqem2kmuhfl0w4glp3ng50k7ys2g3uh6w9";
+		const tuP2pkhOrchard =
+			"tu1qlrte68lk9tf60d8kffn0dxxz6mh7zeax0mq8fpvhjy2y8myw59nnd32ewyxjveccs4sxe4c3n8spjjm60d54hkyv6kfap5al7st07zklclm8wnntztx59j63g4fmxczktg0uxpctfh";
+		const tuP2shSapling =
+			"tu1mf7fnq4jwspz6azm5ax868cj24yqndmp394kd9567yx493v68ll7p20guwxrtvz0ltwhk79m6u8ar37f47x4dsgdyj3n8j8gajmr4nhd45cxmtj0kdyka7rpj52f079s5dfl2lkcsfj";
+		const tuPqOnly =
+			"tu17k48fu5cpct628q6kaszsr98kj6cleqw29z5t99mr6mylmh893rwh2nwzxqj6axeuj73hn078aw35zxt35ysh2qu";
+		const tuOrchardPq =
+			"tu1882rpxhd2hxrnq75xd3sdqr998seeagse2pjrm59cdkz4spmkw8s2acmu65sj3gslhc99ughu49ye9nxpwxc90yla3px9r04h9ch693pckwh982sjp67ynqhv6qcq97eex85lpt8gkdljkl84fe6atellupxlnhs";
+		const tuP2pkhPq =
+			"tu1pfssgdsn4rdexe6tvuw6xdj0f9hfjypmj0ah57fqfmfp3knxex2ex2zpl7tkww3tpkjteacnmmg6mz00rmn6y5em3x5t0c46caym8na689eese3weg35v5ze7rq";
+		const tuSaplingPq =
+			"tu1vfc2xccg7g9xyapquaetjshzefa5yw2xffg3y5ltutaq0erjfgda72q0f238zf562fvuycmy3md56xvrler8aux7qgkq4fqhhv47guwmqgyz8ve8dh2566kud8mxg8lc247gge6etlrwa09u0euvknt4cs72edcc";
+		const tuPqBadLength =
+			"tu1gtedxfwqpfqjjsck3hs6a6qthvlm40nzx54qa4qw9dx2t5sync5s4nnqqz0ayswvs4lmtywgprqukmdw8c2qx4";
+		const tuP2pkhOnly =
+			"tu1udjsdl3ksf0wphrkgpvp7qack2x5j9v0yf9ezvynp8ppq26ns7frx6uvgjqu6n8d04a";
+		const uP2pkhOnly =
+			"u1mqfuqtdpqg73wvm88k9k07t58l70cfcmnplg0yknfrk7ehfx2q0ehj50ga2u6jd8qlh";
+		const uOrchardPq =
+			"u1enmsx6zggzkvc3mev3hvzzlq09q9emgs6fcr7fhcl42vted57ewc746kh8vvhyn2h8gnvfxene8h08cszkkul6f49edu4st4z9es49hhf9g4wxmauenxpen6399lylawm906adz5qhk5zmf9uun50mg0eutgd3jc";
+		const uPqOnly =
+			"u12yhaz6ld8xrntsx92lrz2gnhvsdf9fv7v32dzdd6cqtg7ynxzsgcs9eedn4wexjh5kf509q28lps3v87nvck2ukj";
+		// P2PKH + unknown receiver at typecode 0x100 (past the 0xC0–0xFC metadata range).
+		const uP2pkhUnknownHighTypecode =
+			"u1yh5l7su9hyspdpcam4wkn7rttrj5mk3c2ngs6ralz8dqtzwafuu53tph9zfw6epcwxp2sdzq7m0wv36n8s3srxq7pz";
+		// P2PKH + SHOULD-understand metadata item at typecode 0xC0.
+		const uP2pkhMetadata =
+			"u15nykwf78ef9xcd6j2rk0dvqk850u65wn2de5nkf32tlfq2s5t0fjnf0j7wl9t4su78vuyfnd7v6gax56s2vr7s";
+		// bech32m HRP "tu", but the jumbled padding still says "u".
+		const tuWithRev0Padding =
+			"tu1h8l2zjdmjrzp777zc0wf7t5vrhzv35jgj6zds0sc0jz0kafu3fgckslvcwhknugta7v3fh89gkl7lys32kmx3tjq27ja3m6wyq08966r";
+
+		it("accepts zu and tu UAs with an orchard or transparent receiver", () => {
+			expect(validateAddress(zuOrchard, Chains.Zcash)).toBe(true);
+			expect(validateAddress(zuSaplingOrchard, Chains.Zcash)).toBe(true);
+			expect(validateAddress(tuP2pkhOrchard, Chains.Zcash)).toBe(true);
+			expect(validateAddress(tuP2shSapling, Chains.Zcash)).toBe(true);
+			expect(validateAddress(tuP2pkhOnly, Chains.Zcash)).toBe(true);
+		});
+
+		it("rejects a u UA that only contains transparent receivers", () => {
+			expect(validateAddress(uP2pkhOnly, Chains.Zcash)).toBe(false);
+			expect(validateAddress(uPqOnly, Chains.Zcash)).toBe(false);
+			expect(validateAddress(uP2pkhMetadata, Chains.Zcash)).toBe(false);
+		});
+
+		it("counts an unknown receiver above the metadata range as shielded in a u UA", () => {
+			expect(validateAddress(uP2pkhUnknownHighTypecode, Chains.Zcash)).toBe(
+				true,
+			);
+		});
+
+		it("rejects a zu UA that only contains a sapling receiver", () => {
+			expect(validateAddress(zuSaplingOnly, Chains.Zcash)).toBe(false);
+		});
+
+		it("rejects a zu UA that contains a transparent receiver", () => {
+			expect(validateAddress(zuP2pkhOrchard, Chains.Zcash)).toBe(false);
+		});
+
+		it("accepts a post-quantum receiver in tu, or beside orchard in u", () => {
+			expect(validateAddress(tuPqOnly, Chains.Zcash)).toBe(true);
+			expect(validateAddress(tuOrchardPq, Chains.Zcash)).toBe(true);
+			expect(validateAddress(uOrchardPq, Chains.Zcash)).toBe(true);
+		});
+
+		it("rejects a post-quantum receiver combined with transparent or sapling receivers", () => {
+			expect(validateAddress(tuP2pkhPq, Chains.Zcash)).toBe(false);
+			expect(validateAddress(tuSaplingPq, Chains.Zcash)).toBe(false);
+		});
+
+		it("rejects a post-quantum receiver in a zu UA", () => {
+			expect(validateAddress(zuOrchardPq, Chains.Zcash)).toBe(false);
+		});
+
+		it("rejects a post-quantum receiver with a non-33-byte payload", () => {
+			expect(validateAddress(tuPqBadLength, Chains.Zcash)).toBe(false);
+		});
+
+		it("rejects a UA whose padding does not match its HRP", () => {
+			expect(validateAddress(tuWithRev0Padding, Chains.Zcash)).toBe(false);
+		});
+
+		it("rejects testnet UAs", () => {
+			expect(
+				validateAddress(
+					"utest1zjr72wvmtu56qed2yha6c2eum6m636xk77t7e3j96tzqx4wzkyppnfzh9snvwazrt32t4gg9m8q2xp2fvlkmswc5a74rxvt9vgh8m7pw",
+					Chains.Zcash,
+				),
+			).toBe(false);
+			expect(
+				validateAddress(
+					"zutest1as23ed9xjzf2k0vxthv5lhzgts76dz5lek0z77s90l5axqjerqsj49cuqc953dzkuxa7sf96qx90nmf4duad03fcdlp6t60el5zef9yj",
+					Chains.Zcash,
+				),
+			).toBe(false);
+			expect(
+				validateAddress(
+					"tutest1ud5w9np0pu8dy3xm206ptp2tj4rhgzel4s9r0ftydlp4vz8r4pfwy8qxcvc688jv3lsvmd84sv2kjq5q5d26u02lq2nfqwjv45pymrgh",
+					Chains.Zcash,
+				),
+			).toBe(false);
+		});
+	});
 });
 
 describe("validateLitecoinAddress()", () => {

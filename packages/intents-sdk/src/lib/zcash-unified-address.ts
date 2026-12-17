@@ -13,12 +13,32 @@
 import { blake2b } from "@noble/hashes/blake2";
 import { bech32m } from "@scure/base";
 
-const ZCASH_UA_MAINNET_HRP = "u";
+// ZIP 316 mainnet HRPs. Revision 0 uses "u"; Revision 2 (NU8) splits UAs into
+// "zu" (shielded-only, MUST NOT contain transparent items) and "tu"
+// (transparent-enabled).
+const ZCASH_UA_MAINNET_HRP = {
+	REVISION_0: "u",
+	REVISION_2_SHIELDED: "zu",
+	REVISION_2_TRANSPARENT: "tu",
+} as const;
+
+type ZcashUaMainnetHrp =
+	(typeof ZCASH_UA_MAINNET_HRP)[keyof typeof ZCASH_UA_MAINNET_HRP];
+
+const ZCASH_UA_MAINNET_HRPS: readonly string[] =
+	Object.values(ZCASH_UA_MAINNET_HRP);
+
+function isZcashUaMainnetHrp(prefix: string): prefix is ZcashUaMainnetHrp {
+	return ZCASH_UA_MAINNET_HRPS.includes(prefix);
+}
+
+// ZIP 316: padding is the HRP followed by zero bytes up to 16 bytes.
+const PADDING_LEN = 16;
 
 // ZIP 316 F4Jumble parameters.
-// Matches librustzcash: `VALID_LENGTH: RangeInclusive<usize> = 48..=4194368`
+// Matches f4jumble 0.1.2: `VALID_LENGTH: RangeInclusive<usize> = 38..=4194368`
 // https://github.com/zcash/librustzcash/blob/main/components/f4jumble/src/lib.rs
-const F4_MIN_LEN = 48;
+const F4_MIN_LEN = 38;
 const F4_MAX_LEN = 4194368;
 const F4_BLAKE2B_LEN = 64; // ℓ_H — BLAKE2b output size in bytes
 
@@ -32,7 +52,21 @@ const RECEIVER_TYPECODE = {
 	P2SH: 0x01,
 	SAPLING: 0x02,
 	ORCHARD: 0x03,
+	// ZIP 273 (NU8): post-quantum pay-to-script-hash, format 0. Data is a
+	// 1-byte scheme followed by a 32-byte commitment. Counts as transparent.
+	PQ_P2SH: 0x04,
 } as const;
+
+const TRANSPARENT_TYPECODES: readonly number[] = [
+	RECEIVER_TYPECODE.P2PKH,
+	RECEIVER_TYPECODE.P2SH,
+	RECEIVER_TYPECODE.PQ_P2SH,
+];
+
+// ZIP 316: typecodes 0xC0 to 0xFC inclusive are Metadata Items, not
+// receivers. Typecodes from 0xFD onward are unknown receivers again.
+const METADATA_TYPECODE_MIN = 0xc0;
+const METADATA_TYPECODE_MAX = 0xfc;
 
 // ZIP 316: "The values of the typecode and length fields MUST be less than
 // or equal to 0x2000000."
@@ -55,20 +89,26 @@ const KNOWN_RECEIVER_LENGTH: Record<number, number> = {
 	[RECEIVER_TYPECODE.P2SH]: 20,
 	[RECEIVER_TYPECODE.SAPLING]: 43,
 	[RECEIVER_TYPECODE.ORCHARD]: 43,
+	[RECEIVER_TYPECODE.PQ_P2SH]: 33,
 };
 
 /**
- * Validates a Zcash Unified Address (ZIP 316) and requires that it contains
- * at least one Orchard, P2PKH, or P2SH receiver. Sapling-only UAs are rejected.
+ * Validates a mainnet Zcash Unified Address (ZIP 316 Revision 0 "u", or
+ * Revision 2 "zu" / "tu") and requires that it contains at least one Orchard,
+ * P2PKH, P2SH, or post-quantum P2SH (ZIP 273) receiver. Sapling-only UAs are
+ * rejected.
  *
  * The parse pipeline (bech32m → F4Jumble⁻¹ → padding check → receiver list)
  * mirrors `Encoding::parse_items` in
  * https://github.com/zcash/librustzcash/blob/main/components/zcash_address/src/kind/unified.rs
+ * Receiver rules follow `zcash_address` 0.15.0-pre.1, the version the Zcash
+ * bridge contract parses addresses with (Near-One/btc-bridge#119).
  */
 export function validateZcashUnifiedAddress(address: string): boolean {
 	try {
 		const decoded = bech32m.decodeToBytes(address);
-		if (decoded.prefix !== ZCASH_UA_MAINNET_HRP) return false;
+		const hrp = decoded.prefix;
+		if (!isZcashUaMainnetHrp(hrp)) return false;
 
 		const payload = decoded.bytes;
 		if (payload.length < F4_MIN_LEN || payload.length > F4_MAX_LEN) {
@@ -77,23 +117,24 @@ export function validateZcashUnifiedAddress(address: string): boolean {
 
 		const unjumbled = f4JumbleInverse(payload);
 
-		// Padding is the last 16 bytes: HRP followed by zeros.
-		const paddingLen = 16;
-		if (unjumbled.length <= paddingLen) return false;
-		const paddingStart = unjumbled.length - paddingLen;
+		if (unjumbled.length <= PADDING_LEN) return false;
+		const paddingStart = unjumbled.length - PADDING_LEN;
 
-		if (unjumbled[paddingStart] !== ZCASH_UA_MAINNET_HRP.charCodeAt(0)) {
-			return false;
-		}
-		for (let i = paddingStart + 1; i < unjumbled.length; i++) {
-			if (unjumbled[i] !== 0) return false;
+		for (let i = 0; i < PADDING_LEN; i++) {
+			const expected = i < hrp.length ? hrp.charCodeAt(i) : 0;
+			if (unjumbled[paddingStart + i] !== expected) return false;
 		}
 
 		let offset = 0;
 		let lastTypecode = -1;
-		let hasOrchardOrTransparent = false;
+		let hasPayableReceiver = false;
 		let hasP2pkh = false;
 		let hasP2sh = false;
+		let hasSapling = false;
+		let hasOrchard = false;
+		let hasPqP2sh = false;
+		// Unknown receiver typecodes count as shielded, as in `zcash_address`.
+		let hasNonTransparentReceiver = false;
 
 		while (offset < paddingStart) {
 			const typeRead = readCompactSize(unjumbled, offset, paddingStart);
@@ -128,12 +169,21 @@ export function validateZcashUnifiedAddress(address: string): boolean {
 
 			if (typecode === RECEIVER_TYPECODE.P2PKH) hasP2pkh = true;
 			if (typecode === RECEIVER_TYPECODE.P2SH) hasP2sh = true;
+			if (typecode === RECEIVER_TYPECODE.SAPLING) hasSapling = true;
+			if (typecode === RECEIVER_TYPECODE.ORCHARD) hasOrchard = true;
+			if (typecode === RECEIVER_TYPECODE.PQ_P2SH) hasPqP2sh = true;
+			const isMetadata =
+				typecode >= METADATA_TYPECODE_MIN && typecode <= METADATA_TYPECODE_MAX;
+			if (!isMetadata && !TRANSPARENT_TYPECODES.includes(typecode)) {
+				hasNonTransparentReceiver = true;
+			}
 			if (
 				typecode === RECEIVER_TYPECODE.P2PKH ||
 				typecode === RECEIVER_TYPECODE.P2SH ||
-				typecode === RECEIVER_TYPECODE.ORCHARD
+				typecode === RECEIVER_TYPECODE.ORCHARD ||
+				typecode === RECEIVER_TYPECODE.PQ_P2SH
 			) {
-				hasOrchardOrTransparent = true;
+				hasPayableReceiver = true;
 			}
 
 			offset += len;
@@ -144,7 +194,28 @@ export function validateZcashUnifiedAddress(address: string): boolean {
 		// ZIP 316: a UA MUST NOT include both P2SH and P2PKH receivers.
 		if (hasP2pkh && hasP2sh) return false;
 
-		return hasOrchardOrTransparent;
+		// ZIP 316 Revision 2: a "zu" UA MUST NOT contain any transparent items.
+		if (
+			hrp === ZCASH_UA_MAINNET_HRP.REVISION_2_SHIELDED &&
+			(hasP2pkh || hasP2sh || hasPqP2sh)
+		) {
+			return false;
+		}
+
+		// ZIP 273: the PQ receiver MUST NOT be combined with P2PKH, P2SH, or
+		// Sapling receivers. Uniqueness is already guaranteed by the strictly
+		// ascending typecode check.
+		if (hasPqP2sh && (hasP2pkh || hasP2sh || hasSapling)) return false;
+
+		if (hrp === ZCASH_UA_MAINNET_HRP.REVISION_0) {
+			// ZIP 316 Revision 0: a UA MUST contain at least one shielded receiver.
+			if (!hasNonTransparentReceiver) return false;
+			// ZIP 273: Orchard is the only shielded receiver allowed beside a PQ
+			// one, so a Revision 0 UA with a PQ receiver must hold Orchard.
+			if (hasPqP2sh && !hasOrchard) return false;
+		}
+
+		return hasPayableReceiver;
 	} catch {
 		return false;
 	}
