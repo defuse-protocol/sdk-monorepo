@@ -770,6 +770,12 @@ describe("validateZcashAddress", () => {
 			"u1enmsx6zggzkvc3mev3hvzzlq09q9emgs6fcr7fhcl42vted57ewc746kh8vvhyn2h8gnvfxene8h08cszkkul6f49edu4st4z9es49hhf9g4wxmauenxpen6399lylawm906adz5qhk5zmf9uun50mg0eutgd3jc";
 		const uPqOnly =
 			"u12yhaz6ld8xrntsx92lrz2gnhvsdf9fv7v32dzdd6cqtg7ynxzsgcs9eedn4wexjh5kf509q28lps3v87nvck2ukj";
+		// P2PKH + unknown receiver at typecode 0x100 (past the 0xC0–0xFC metadata range).
+		const uP2pkhUnknownHighTypecode =
+			"u1yh5l7su9hyspdpcam4wkn7rttrj5mk3c2ngs6ralz8dqtzwafuu53tph9zfw6epcwxp2sdzq7m0wv36n8s3srxq7pz";
+		// P2PKH + SHOULD-understand metadata item at typecode 0xC0.
+		const uP2pkhMetadata =
+			"u15nykwf78ef9xcd6j2rk0dvqk850u65wn2de5nkf32tlfq2s5t0fjnf0j7wl9t4su78vuyfnd7v6gax56s2vr7s";
 		// bech32m HRP "tu", but the jumbled padding still says "u".
 		const tuWithRev0Padding =
 			"tu1h8l2zjdmjrzp777zc0wf7t5vrhzv35jgj6zds0sc0jz0kafu3fgckslvcwhknugta7v3fh89gkl7lys32kmx3tjq27ja3m6wyq08966r";
@@ -785,6 +791,13 @@ describe("validateZcashAddress", () => {
 		it("rejects a u UA that only contains transparent receivers", () => {
 			expect(validateAddress(uP2pkhOnly, Chains.Zcash)).toBe(false);
 			expect(validateAddress(uPqOnly, Chains.Zcash)).toBe(false);
+			expect(validateAddress(uP2pkhMetadata, Chains.Zcash)).toBe(false);
+		});
+
+		it("counts an unknown receiver above the metadata range as shielded in a u UA", () => {
+			expect(validateAddress(uP2pkhUnknownHighTypecode, Chains.Zcash)).toBe(
+				true,
+			);
 		});
 
 		it("rejects a zu UA that only contains a sapling receiver", () => {

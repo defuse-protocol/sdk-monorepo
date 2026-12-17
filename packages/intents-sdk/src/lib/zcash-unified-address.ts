@@ -63,8 +63,10 @@ const TRANSPARENT_TYPECODES: readonly number[] = [
 	RECEIVER_TYPECODE.PQ_P2SH,
 ];
 
-// ZIP 316: typecodes 0xC0 and above are Metadata Items, not receivers.
+// ZIP 316: typecodes 0xC0 to 0xFC inclusive are Metadata Items, not
+// receivers. Typecodes from 0xFD onward are unknown receivers again.
 const METADATA_TYPECODE_MIN = 0xc0;
+const METADATA_TYPECODE_MAX = 0xfc;
 
 // ZIP 316: "The values of the typecode and length fields MUST be less than
 // or equal to 0x2000000."
@@ -170,10 +172,9 @@ export function validateZcashUnifiedAddress(address: string): boolean {
 			if (typecode === RECEIVER_TYPECODE.SAPLING) hasSapling = true;
 			if (typecode === RECEIVER_TYPECODE.ORCHARD) hasOrchard = true;
 			if (typecode === RECEIVER_TYPECODE.PQ_P2SH) hasPqP2sh = true;
-			if (
-				typecode < METADATA_TYPECODE_MIN &&
-				!TRANSPARENT_TYPECODES.includes(typecode)
-			) {
+			const isMetadata =
+				typecode >= METADATA_TYPECODE_MIN && typecode <= METADATA_TYPECODE_MAX;
+			if (!isMetadata && !TRANSPARENT_TYPECODES.includes(typecode)) {
 				hasNonTransparentReceiver = true;
 			}
 			if (
