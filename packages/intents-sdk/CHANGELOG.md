@@ -1,5 +1,11 @@
 # @defuse-protocol/intents-sdk
 
+## 0.99.0
+
+### Minor Changes
+
+- 2d25af2: Support NU8 for Zcash
+
 ## 0.98.0
 
 ### Minor Changes
