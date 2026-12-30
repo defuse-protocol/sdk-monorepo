@@ -5,7 +5,7 @@ import {
 	StaticSaltManager,
 	fetchSalt,
 } from "../intents/salt-manager";
-import type { providers } from "near-api-js";
+import { providers } from "near-api-js";
 
 import {
 	configsByEnvironment,
@@ -18,15 +18,17 @@ const initialSalt = Uint8Array.from([1, 2, 3, 4]);
 describe("fetchSalt", () => {
 	function providerReturning(value: string): providers.Provider {
 		const result = Array.from(new TextEncoder().encode(JSON.stringify(value)));
-		const mock: Partial<providers.Provider> = {
-			query: vi.fn().mockResolvedValue({
-				result,
-				logs: [],
-				block_height: 0,
-				block_hash: "",
-			}),
+		const provider = new providers.JsonRpcProvider({
+			url: "https://rpc.example.invalid",
+		});
+		const response = {
+			result,
+			logs: [],
+			block_height: 0,
+			block_hash: "",
 		};
-		return mock as providers.Provider;
+		vi.spyOn(provider, "query").mockImplementation(async () => response);
+		return provider;
 	}
 
 	it("decodes a salt whose hex form has its leading zero dropped", async () => {
