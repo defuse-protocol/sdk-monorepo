@@ -129,5 +129,19 @@ export async function fetchSalt(
 		schema: v.string(),
 	});
 
-	return hex.decode(value);
+	return decodeContractSalt(value);
+}
+
+/**
+ * Decodes the salt returned by the contract's `current_salt` view method.
+ *
+ * The contract returns the u32 salt as lowercase hex without leading zeros
+ * (e.g. `"25281b3"` for `0x025281b3`), so pad it to 8 hex digits first.
+ */
+function decodeContractSalt(value: string): Salt {
+	const salt = hex.decode(value.padStart(8, "0"));
+	if (salt.length !== 4) {
+		throw new Error(`Invalid salt length: ${salt.length}, expected 4`);
+	}
+	return salt;
 }

@@ -3,6 +3,7 @@ import {
 	SALT_TTL_MS,
 	SaltManager,
 	StaticSaltManager,
+	fetchSalt,
 } from "../intents/salt-manager";
 import type { providers } from "near-api-js";
 
@@ -13,6 +14,45 @@ import {
 } from "@defuse-protocol/internal-utils";
 
 const initialSalt = Uint8Array.from([1, 2, 3, 4]);
+
+describe("fetchSalt", () => {
+	function providerReturning(value: string): providers.Provider {
+		const result = Array.from(new TextEncoder().encode(JSON.stringify(value)));
+		const mock: Partial<providers.Provider> = {
+			query: vi.fn().mockResolvedValue({
+				result,
+				logs: [],
+				block_height: 0,
+				block_hash: "",
+			}),
+		};
+		return mock as providers.Provider;
+	}
+
+	it("decodes a salt whose hex form has its leading zero dropped", async () => {
+		const salt = await fetchSalt(providerReturning("25281b3"), "intents.near");
+
+		expect(Array.from(salt)).toEqual([0x02, 0x52, 0x81, 0xb3]);
+	});
+
+	it("decodes a full 8-digit salt", async () => {
+		const salt = await fetchSalt(providerReturning("e110f317"), "intents.near");
+
+		expect(Array.from(salt)).toEqual([0xe1, 0x10, 0xf3, 0x17]);
+	});
+
+	it("rejects a salt that is not 4 bytes", async () => {
+		await expect(
+			fetchSalt(providerReturning("025281b3ff"), "intents.near"),
+		).rejects.toThrow(/Invalid salt length: 5, expected 4/);
+	});
+
+	it("rejects non-hex salt text", async () => {
+		await expect(
+			fetchSalt(providerReturning("zzzz"), "intents.near"),
+		).rejects.toThrow();
+	});
+});
 
 describe("SaltManager", () => {
 	describe("fetching salt from contract", () => {
