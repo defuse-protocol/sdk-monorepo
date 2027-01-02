@@ -3,7 +3,7 @@ import type {
 	BlockId,
 	BlockReference,
 	Finality,
-} from "near-api-js/lib/providers/provider";
+} from "near-api-js/lib/providers/provider.js";
 import * as v from "valibot";
 
 /**

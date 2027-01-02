@@ -6,7 +6,7 @@ import {
 	VersionedNonceBuilder,
 	saltedNonceSchema,
 } from "./expirable-nonce";
-import { serialize } from "near-api-js/lib/utils/serialize";
+import { utils } from "near-api-js";
 import * as v from "valibot";
 
 const salt = Uint8Array.from([1, 2, 3, 4]);
@@ -39,7 +39,7 @@ describe("expirable nonce", () => {
 		expect(bytes[4]).toBe(LATEST_VERSION);
 		expect(bytes.slice(5, 9)).toEqual(salt);
 		expect(bytes.slice(9, 17)).toEqual(
-			serialize("u64", BigInt(deadline.getTime()) * 1_000_000n),
+			utils.serialize.serialize("u64", BigInt(deadline.getTime()) * 1_000_000n),
 		);
 	});
 
