@@ -1,6 +1,5 @@
 import { base64 } from "@scure/base";
-import { deserialize } from "near-api-js/lib/utils/serialize";
-import type { Schema } from "near-api-js/lib/utils/serialize";
+import { utils } from "near-api-js";
 import * as v from "valibot";
 
 //  Magic prefix (first 4 bytes of `sha256(<versioned_nonce>)`) used to mark versioned nonces
@@ -58,7 +57,7 @@ class VersionedNonce {
 	}
 }
 
-export const SALTED_NONCE_BORSH_SCHEMA: Schema = {
+export const SALTED_NONCE_BORSH_SCHEMA: utils.serialize.Schema = {
 	struct: {
 		salt: { array: { type: "u8", len: 4 } },
 		inner: {
@@ -163,7 +162,10 @@ export namespace VersionedNonceBuilder {
 			throw new Error("Invalid magic prefix");
 		}
 
-		const value = deserialize(SALTED_NONCE_BORSH_SCHEMA, borshData);
+		const value = utils.serialize.deserialize(
+			SALTED_NONCE_BORSH_SCHEMA,
+			borshData,
+		);
 
 		return new VersionedNonce(version, value);
 	}
